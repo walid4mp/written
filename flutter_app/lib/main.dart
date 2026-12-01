@@ -7,8 +7,15 @@ const supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  if (supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty) {
-    await Supabase.initialize(url: supabaseUrl, anonKey: supabaseAnonKey);
+  final supabaseConfigured =
+      supabaseUrl.trim().isNotEmpty && supabaseAnonKey.trim().isNotEmpty;
+
+  if (supabaseConfigured) {
+    await Supabase.initialize(
+      url: supabaseUrl.trim(),
+      anonKey: supabaseAnonKey.trim(),
+    );
   }
-  runApp(const KawnApp());
+
+  runApp(KawnApp(supabaseConfigured: supabaseConfigured));
 }

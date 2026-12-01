@@ -4,7 +4,12 @@ import 'features/auth/auth_page.dart';
 import 'features/home/home_page.dart';
 
 class KawnApp extends StatelessWidget {
-  const KawnApp({super.key});
+  /// Set to true only after Supabase.initialize has completed successfully.
+  /// Keeping this explicit also makes the unconfigured state testable without
+  /// touching Supabase.instance before it has been initialized.
+  final bool supabaseConfigured;
+
+  const KawnApp({super.key, this.supabaseConfigured = false});
 
   @override
   Widget build(BuildContext context) => MaterialApp(
@@ -20,7 +25,7 @@ class KawnApp extends StatelessWidget {
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
       ),
     ),
-    home: Supabase.instance.isInitialized
+    home: supabaseConfigured
       ? StreamBuilder<AuthState>(
           stream: Supabase.instance.client.auth.onAuthStateChange,
           builder: (context, snapshot) {

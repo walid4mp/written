@@ -7,15 +7,27 @@ const supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final supabaseConfigured =
-      supabaseUrl.trim().isNotEmpty && supabaseAnonKey.trim().isNotEmpty;
 
-  if (supabaseConfigured) {
-    await Supabase.initialize(
-      url: supabaseUrl.trim(),
-      anonKey: supabaseAnonKey.trim(),
-    );
+  var supabaseConfigured = false;
+  String? startupError;
+  final url = supabaseUrl.trim();
+  final anonKey = supabaseAnonKey.trim();
+
+  if (url.isEmpty || anonKey.isEmpty) {
+    startupError = 'missing_config';
+  } else {
+    try {
+      await Supabase.initialize(url: url, anonKey: anonKey);
+      supabaseConfigured = true;
+    } catch (error, stackTrace) {
+      debugPrint('KAWN Supabase initialization failed: $error');
+      debugPrintStack(stackTrace: stackTrace);
+      startupError = 'initialization_failed';
+    }
   }
 
-  runApp(KawnApp(supabaseConfigured: supabaseConfigured));
+  runApp(KawnApp(
+    supabaseConfigured: supabaseConfigured,
+    startupError: startupError,
+  ));
 }

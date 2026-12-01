@@ -4,12 +4,14 @@ import 'features/auth/auth_page.dart';
 import 'features/home/home_page.dart';
 
 class KawnApp extends StatelessWidget {
-  /// Set to true only after Supabase.initialize has completed successfully.
-  /// Keeping this explicit also makes the unconfigured state testable without
-  /// touching Supabase.instance before it has been initialized.
   final bool supabaseConfigured;
+  final String? startupError;
 
-  const KawnApp({super.key, this.supabaseConfigured = false});
+  const KawnApp({
+    super.key,
+    this.supabaseConfigured = false,
+    this.startupError,
+  });
 
   @override
   Widget build(BuildContext context) => MaterialApp(
@@ -25,15 +27,57 @@ class KawnApp extends StatelessWidget {
         border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide.none),
       ),
     ),
-    home: supabaseConfigured
-      ? StreamBuilder<AuthState>(
-          stream: Supabase.instance.client.auth.onAuthStateChange,
-          builder: (context, snapshot) {
-            final session = Supabase.instance.client.auth.currentSession;
-            return session == null ? const AuthPage() : const HomePage();
-          },
-        )
-      : const SetupRequiredPage(),
+    home: startupError != null
+      ? StartupFailurePage(errorCode: startupError!)
+      : supabaseConfigured
+        ? StreamBuilder<AuthState>(
+            stream: Supabase.instance.client.auth.onAuthStateChange,
+            builder: (context, snapshot) {
+              final session = Supabase.instance.client.auth.currentSession;
+              return session == null ? const AuthPage() : const HomePage();
+            },
+          )
+        : const SetupRequiredPage(),
+  );
+}
+
+class StartupFailurePage extends StatelessWidget {
+  final String errorCode;
+  const StartupFailurePage({super.key, required this.errorCode});
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: SafeArea(
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.cloud_off_rounded, size: 64, color: Colors.orange),
+              const SizedBox(height: 16),
+              const Text(
+                'تعذر تشغيل خدمات مكتبة الكون',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                errorCode == 'missing_config'
+                  ? 'إعدادات Supabase غير موجودة. تحقق من SUPABASE_URL و SUPABASE_ANON_KEY في GitHub Secrets ثم أعد بناء التطبيق.'
+                  : 'فشلت تهيئة Supabase. تحقق من صحة رابط المشروع ومفتاح anon واتصال الإنترنت، ثم أعد المحاولة.',
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 18),
+              const Text(
+                'لم يتم إغلاق التطبيق؛ يمكنك الرجوع لاحقاً بعد إصلاح الإعدادات.',
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
   );
 }
 

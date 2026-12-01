@@ -1,0 +1,18 @@
+# Flutter / Dart
+.dart_tool/
+.packages
+.pub-cache/
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+# Secrets and local configuration
+.env
+*.env
+build.env.json
+# Android
+android/local.properties
+android/key.properties
+*.jks
+*.keystore
+# Node
+node_modules/

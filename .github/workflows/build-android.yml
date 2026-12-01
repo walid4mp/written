@@ -1,0 +1,107 @@
+name: Build Android (APK + AAB)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: flutter_app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Generate Android platform files
+        run: |
+          if [ ! -f android/app/build.gradle ] && [ ! -f android/app/build.gradle.kts ]; then
+            flutter create --platforms=android --org com.kawn --project-name kawn_library .
+          fi
+          if [ -f android/app/build.gradle.kts ]; then
+            sed -i 's/namespace = ".*"/namespace = "com.kawn.library"/' android/app/build.gradle.kts
+            sed -i 's/applicationId = ".*"/applicationId = "com.kawn.library"/' android/app/build.gradle.kts
+          elif [ -f android/app/build.gradle ]; then
+            sed -i "s/namespace .*/namespace 'com.kawn.library'/" android/app/build.gradle
+            sed -i "s/applicationId .*/applicationId 'com.kawn.library'/" android/app/build.gradle
+          fi
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          path = 'android/app/src/main/AndroidManifest.xml'
+          ET.register_namespace('android', 'http://schemas.android.com/apk/res/android')
+          tree = ET.parse(path)
+          root = tree.getroot()
+          ns = '{http://schemas.android.com/apk/res/android}'
+          root.find('application').set(ns + 'label', 'مكتبة الكون')
+          activity = root.find(".//activity[@android:name='.MainActivity']", {'android':'http://schemas.android.com/apk/res/android'})
+          if activity is None:
+              activity = root.find('application/activity')
+          if activity is not None:
+              intent = ET.SubElement(activity, 'intent-filter')
+              ET.SubElement(intent, 'action', {ns+'name':'android.intent.action.VIEW'})
+              ET.SubElement(intent, 'category', {ns+'name':'android.intent.category.DEFAULT'})
+              ET.SubElement(intent, 'category', {ns+'name':'android.intent.category.BROWSABLE'})
+              ET.SubElement(intent, 'data', {ns+'scheme':'com.kawn.library', ns+'host':'login-callback'})
+          tree.write(path, encoding='utf-8', xml_declaration=True)
+          PY
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          candidates = list(Path('android/app/src/main').rglob('MainActivity.kt')) + list(Path('android/app/src/main').rglob('MainActivity.java'))
+          for source in candidates:
+              content = source.read_text()
+              content = re.sub(r'^package\\s+[^;\\n]+;?$', 'package com.kawn.library' + (';' if source.suffix == '.java' else ''), content, count=1, flags=re.M)
+              source.write_text(content)
+              target_dir = Path('android/app/src/main/kotlin/com/kawn/library') if source.suffix == '.kt' else Path('android/app/src/main/java/com/kawn/library')
+              target_dir.mkdir(parents=True, exist_ok=True)
+              target = target_dir / source.name
+              if source != target:
+                  source.replace(target)
+          PY
+
+      - name: Create Dart define JSON from GitHub secrets
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          BACKEND_URL: ${{ secrets.BACKEND_URL }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          with open('build.env.json', 'w', encoding='utf-8') as f:
+              json.dump({
+                  'SUPABASE_URL': os.getenv('SUPABASE_URL', ''),
+                  'SUPABASE_ANON_KEY': os.getenv('SUPABASE_ANON_KEY', ''),
+                  'BACKEND_URL': os.getenv('BACKEND_URL', '')
+              }, f)
+          PY
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze
+        run: flutter analyze --no-fatal-infos
+
+      - name: Test
+        run: flutter test
+
+      - name: Build APK
+        run: flutter build apk --release --dart-define-from-file=build.env.json
+
+      - name: Build AAB
+        run: flutter build appbundle --release --dart-define-from-file=build.env.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kawn-library-android
+          path: |
+            flutter_app/build/app/outputs/flutter-apk/app-release.apk
+            flutter_app/build/app/outputs/bundle/release/app-release.aab
